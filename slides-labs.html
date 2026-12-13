@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Лабораторные по Docker — разбор заданий</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1e1e2e; color: #e6e6f0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  .slide {
+    display: none; height: 100vh; padding: 5vh 7vw;
+    flex-direction: column; justify-content: center;
+  }
+  .slide.active { display: flex; }
+  h1 { font-size: 3rem; color: #89b4fa; margin-bottom: 1.8rem; }
+  h2 { font-size: 2rem; color: #89b4fa; margin-bottom: 1.3rem; }
+  p, li { font-size: 1.3rem; line-height: 1.5; }
+  ul, ol { padding-left: 2rem; margin: 0.7rem 0; }
+  li { margin-bottom: 0.4rem; }
+  code, .code {
+    font-family: "SF Mono", Menlo, monospace;
+    background: #313244; color: #a6e3a1;
+    padding: 0.1em 0.4em; border-radius: 6px; font-size: 0.85em;
+  }
+  pre {
+    font-family: "SF Mono", Menlo, monospace;
+    background: #11111b; color: #a6e3a1; font-size: 1.02rem;
+    padding: 1rem 1.3rem; border-radius: 10px; margin: 0.8rem 0;
+    overflow-x: auto; line-height: 1.45;
+  }
+  pre .c { color: #6c7086; }
+  .hl { color: #f9e2af; font-weight: 600; }
+  .bad { color: #f38ba8; }
+  .ok { color: #a6e3a1; }
+  .flow { display: flex; align-items: center; gap: 0.7rem; margin: 1rem 0; flex-wrap: wrap; }
+  .box {
+    background: #313244; border: 2px solid #89b4fa; border-radius: 10px;
+    padding: 0.7rem 1.2rem; font-size: 1.1rem; text-align: center;
+  }
+  .arrow { color: #89b4fa; font-size: 1.6rem; }
+  .note { color: #a6adc8; font-size: 1.05rem; margin-top: 1rem; }
+  .tag {
+    display: inline-block; background: #313244; color: #f9e2af;
+    border-radius: 6px; padding: 0.1rem 0.6rem; font-size: 1rem;
+    margin-right: 0.5rem;
+  }
+  table { border-collapse: collapse; margin: 0.8rem 0; }
+  th, td { border: 1px solid #45475a; padding: 0.45rem 1rem; font-size: 1.05rem; text-align: left; }
+  th { background: #313244; color: #89b4fa; }
+  #counter { position: fixed; bottom: 2vh; right: 3vw; color: #6c7086; font-size: 1rem; }
+  #hint { position: fixed; bottom: 2vh; left: 3vw; color: #45475a; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+
+<section class="slide">
+  <h1>Лабораторные по Docker</h1>
+  <p>Разбор заданий: что делаем, зачем и как это работает</p>
+  <p class="note">Показ перед выполнением · один слайд — одно задание ·
+  после слайда студенты делают его сами</p>
+</section>
+
+<!-- ==================== LAB 1 ==================== -->
+
+<section class="slide">
+  <h1>Лабораторная 1</h1>
+  <p>SSH, Compose, Docker Hub</p>
+  <ul>
+    <li>task01–03 — заходим в контейнер «по-настоящему»: SSH, ключи, scp</li>
+    <li>task04–05 — многоконтейнерное приложение: Flask + PostgreSQL</li>
+    <li>task06 — публикуем свой образ в Docker Hub</li>
+  </ul>
+  <p class="note">Нить части: от «один контейнер» к «стеку, который можно
+  отдать кому угодно».</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task01</span>SSH-сервер в контейнере</h2>
+  <p><b>Что делаем:</b> превращаем ubuntu-контейнер в мини-сервер с SSH.</p>
+  <p><b>Зачем:</b> научиться заходить в контейнер как на удалённый сервер —
+  и понять, что контейнеру нужен <span class="hl">живой процесс</span>.</p>
+  <p><b>Логика шагов:</b></p>
+  <ol>
+    <li><code>docker run -d -p 2222:22 ubuntu sleep infinity</code> — живой контейнер, порт 22 наружу как 2222</li>
+    <li><code>docker exec -it … bash</code> → ставим <code>openssh-server</code> внутрь</li>
+    <li>разрешаем вход по ключу в <code>sshd_config</code></li>
+    <li>запускаем <code>/usr/sbin/sshd</code></li>
+    <li>проверка с хоста: <code>ssh -p 2222 root@localhost</code> → баннер SSH</li>
+  </ol>
+  <div class="flow">
+    <div class="box">ваш ssh-клиент<br>localhost:2222</div>
+    <div class="arrow">→</div>
+    <div class="box">контейнер<br>sshd :22</div>
+  </div>
+  <p class="note">Ловушка вебинара: <code>bash</code> вместо <code>sleep infinity</code> —
+  контейнер умирает сразу. <span class="ok">Permission denied (publickey) — это успех:</span> сервер отвечает.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task02</span>Вход по ключу без пароля</h2>
+  <p><b>Что делаем:</b> генерируем ключ на хосте, публичную часть —
+  в контейнер.</p>
+  <p><b>Зачем:</b> так устроен доступ к любому боевому серверу:
+  пароль выключен, вход только по ключу.</p>
+  <div class="flow">
+    <div class="box">ssh-keygen<br><span class="code">docker_lab_key</span> + <span class="code">.pub</span></div>
+    <div class="arrow">→</div>
+    <div class="box">.pub копируем в контейнер<br><span class="code">/root/.ssh/authorized_keys</span></div>
+    <div class="arrow">→</div>
+    <div class="box"><code>ssh -i ключ</code><br>впускает без пароля</div>
+  </div>
+  <p><b>На что смотреть:</b> приватный ключ никуда не уезжает —
+  в контейнере живёт только публичный. Права важны:
+  <code>700</code> на <code>.ssh</code>, <code>600</code> на <code>authorized_keys</code>.</p>
+  <p class="note">В отчёт: <code>ssh -i … root@localhost hostname</code> — вернул
+  имя контейнера, пароль не спросил.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task03</span>Файлы туда-обратно: scp</h2>
+  <p><b>Что делаем:</b> создаём файл в контейнере и забираем на хост;
+  потом наоборот.</p>
+  <p><b>Зачем:</b> минимальный навык обмена файлами с «сервером» —
+  без всяких веб-интерфейсов.</p>
+  <p><b>Логика шагов:</b></p>
+  <ol>
+    <li>команда прямо в ssh: <code>ssh … 'echo … > /root/testfile.txt'</code> — заходить внутрь не нужно</li>
+    <li><code>scp -P 2222 root@localhost:/root/testfile.txt ./</code> — забрали</li>
+    <li>обратно: <code>scp -P 2222 hostfile.txt root@localhost:/root/</code></li>
+  </ol>
+  <p><span class="bad">Любимая ловушка:</span> у <code>ssh</code> порт —
+  маленькая <code>-p</code>, у <code>scp</code> — большая <code>-P</code>.</p>
+  <p class="note">В отчёт: <code>cat</code> файла на обеих сторонах.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task04</span>Стек Flask + PostgreSQL: файлы</h2>
+  <p><b>Что делаем:</b> собираем из заготовок двухконтейнерное приложение —
+  вписываем 4 пропуска.</p>
+  <p><b>Зачем:</b> понять, из каких частей состоит compose-проект,
+  прежде чем запускать.</p>
+  <table>
+    <tr><th>Пропуск</th><th>Что вписать</th><th>Почему</th></tr>
+    <tr><td><code>host="____"</code> в app.py</td><td><code>db</code></td><td>Compose сам создаёт сеть: сервисы видны по имени сервиса</td></tr>
+    <tr><td>порты web</td><td><code>"5001:5001"</code></td><td>смотрим <code>app.run(port=…)</code> в коде</td></tr>
+    <tr><td>образ db</td><td><code>postgres:13</code></td><td>версия из задания</td></tr>
+    <tr><td>пароль</td><td>одинаковый в compose и в app.py</td><td>две стороны одного соединения</td></tr>
+  </table>
+  <div class="flow">
+    <div class="box">web (Flask)<br>собирается из Dockerfile</div>
+    <div class="arrow">⇄ по имени «db»</div>
+    <div class="box">db (postgres:13)<br>+ init.sql при 1-м старте</div>
+  </div>
+  <p class="note">Не запускайте из /tmp на Mac — Docker Desktop его не шарит,
+  init.sql смонтируется как каталог и база упадёт.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task05</span>Запуск стека: compose up</h2>
+  <p><b>Что делаем:</b> поднимаем оба контейнера одной командой
+  и проверяем в браузере.</p>
+  <p><b>Логика шагов:</b></p>
+  <pre>docker compose up -d --build   <span class="c"># собрать web, поднять оба</span>
+docker compose ps              <span class="c"># оба running?</span>
+curl http://localhost:5001     <span class="c"># список пользователей</span></pre>
+  <p><span class="hl">Ожидаемая «поломка»:</span> первые секунды — 500.
+  Web стартовал раньше, чем PostgreSQL принял соединение.
+  Это не баг, а гонка; подождали — работает.
+  Настоящее лечение (healthcheck) — в pro03.</p>
+  <p><b>Вопрос в конце:</b> что удалит <code>down -v</code>,
+  чего не удалит простой <code>down</code>? <span class="note">(Тома —
+  а в них таблица.)</span></p>
+  <p class="note">В отчёт: <code>&lt;h1&gt;Users&lt;/h1&gt;</code> со списком
+  Alice, Bob, Charlie.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab1 / task06</span>Образ в Docker Hub</h2>
+  <p><b>Что делаем:</b> публикуем собранный образ и запускаем стек
+  «как на чистой машине».</p>
+  <p><b>Зачем:</b> образ должен жить не только у вас —
+  реестр это «полка» для образов.</p>
+  <div class="flow">
+    <div class="box"><code>docker build -t ЛОГИН/myapp-web .</code></div>
+    <div class="arrow">→</div>
+    <div class="box"><code>docker push</code><br>Docker Hub</div>
+    <div class="arrow">→</div>
+    <div class="box"><code>image:</code> вместо <code>build:</code><br>стек тянет образ из Hub</div>
+  </div>
+  <p><b>Ключевая мысль:</b> имя образа в Hub обязано начинаться
+  с вашего логина — иначе <span class="bad">requested access to the
+  resource is denied</span>.</p>
+  <p><b>Вопрос в отчёт:</b> чем <code>build: .</code> отличается
+  от <code>image: …</code>? <span class="note">(Собрать из Dockerfile
+  vs взять готовый из реестра.)</span></p>
+</section>
+
+<!-- ==================== LAB 2 ==================== -->
+
+<section class="slide">
+  <h1>Лабораторная 2</h1>
+  <p>Docker в быту — закрепление</p>
+  <ul>
+    <li>task00 — разминка: 6 поломок за преподавателем</li>
+    <li>task01–04 — запускаем готовые приложения</li>
+    <li>task05–06 — отладка и разведка</li>
+    <li>task07–08 — свой проект и игровой сервер</li>
+  </ul>
+  <p class="note">Новой теории нет: доводим навык до автоматизма.
+  В оценку не входит, но перед pro — очень рекомендуется.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task00</span>Разминка: 6 поломок</h2>
+  <p><b>Что делаем:</b> преподаватель ломает — вы повторяете и отвечаете.</p>
+  <p><b>Зачем:</b> 90 % работы с Docker — чтение ошибок. Учим алгоритм:</p>
+  <div class="flow">
+    <div class="box"><code>docker ps -a</code><br>кто жив, кто умер</div>
+    <div class="arrow">→</div>
+    <div class="box"><code>docker logs</code><br>что сказал перед смертью</div>
+    <div class="arrow">→</div>
+    <div class="box"><code>docker inspect</code><br>как запущен на самом деле</div>
+  </div>
+  <table>
+    <tr><th>Демо</th><td>умер с кодом 0 · образ-призрак · порт занят ·
+    не видят по имени · пропали данные · сборка без файла</td></tr>
+  </table>
+  <p class="note">Ошибка — это подсказка, а не приговор.
+  Читаем сообщение целиком, до последней строки.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task01</span>Своя база: MySQL + запросы</h2>
+  <p><b>Что делаем:</b> поднимаем MySQL с томом и доказываем,
+  что умеем с ней разговаривать: подключение → SQL → данные
+  переживают контейнер.</p>
+  <p><b>Логика шагов:</b></p>
+  <ol>
+    <li><code>docker run -d -v ТОМ:/var/lib/mysql mysql:8.0</code> — впишите том и пароль</li>
+    <li>готовность: <code>docker exec shopdb mysqladmin ping</code> → <span class="ok">mysqld is alive</span></li>
+    <li>подключение: <code>docker exec -it shopdb mysql …</code> → приглашение <code>mysql&gt;</code></li>
+    <li>дописываем <code>queries.sql</code> и выполняем файлом</li>
+    <li><code>docker rm -f shopdb</code> → запуск снова → SELECT — <span class="hl">товары на месте</span></li>
+  </ol>
+  <p><b>Вопрос с подвохом:</b> поменяется ли пароль, если поменять
+  <code>MYSQL_ROOT_PASSWORD</code> на том же томе?
+  <span class="note">(Нет — переменные работают только при первой
+  инициализации тома.)</span></p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task02</span>WordPress: сайт за 15 минут</h2>
+  <p><b>Что делаем:</b> настоящий WordPress + MySQL из готовых образов —
+  ни строчки кода.</p>
+  <p><b>Зачем:</b> главный бытовой сценарий Docker — «скачал и запустил».</p>
+  <p><b>Логика шагов:</b></p>
+  <ol>
+    <li>вписываем <span class="hl">один и тот же пароль</span> в два места:
+    MySQL и WordPress</li>
+    <li><code>docker compose up -d</code>, ждём <code>ready for connections</code></li>
+    <li>http://localhost:8080 → мастер установки → первая запись</li>
+    <li><code>down</code> → <code>up -d</code> → запись жива
+    (тома <code>db-data</code>, <code>wp-data</code>)</li>
+  </ol>
+  <p class="note">WordPress находит базу по имени сервиса
+  <code>db</code> — та же DNS-магия Compose из lab1.
+  Опечатаетесь в пароле после первого запуска — поможет
+  только <code>down -v</code>.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task03</span>Portainer: Docker мышкой</h2>
+  <p><b>Что делаем:</b> веб-панель поверх Docker — логи, старт/стоп,
+  удаление контейнеров из браузера.</p>
+  <p><b>Зачем:</b> понять, что GUI — не магия, а приложение в контейнере,
+  которое ходит в тот же Docker.</p>
+  <pre>docker run -d -p ПОРТ:9000 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  portainer/portainer-ce</pre>
+  <p><b>Ключевой вопрос задания:</b> что даёт монтирование
+  <code>docker.sock</code>? <span class="note">Полный контроль над
+  Docker'ом = фактически root на хосте. Поэтому пароль Portainer'а —
+  не формальность.</span></p>
+  <p class="note">Проверка мышкой против терминала:
+  Stop в панели → <code>docker ps</code> пуст, <code>ps -a</code> — Exited.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task04</span>Файлообменник: bind mount</h2>
+  <p><b>Что делаем:</b> File Browser показывает в браузере обычную папку
+  с вашего диска.</p>
+  <p><b>Зачем:</b> на живом примере отличить bind mount от тома.</p>
+  <table>
+    <tr><th></th><th>Том</th><th>Bind mount</th></tr>
+    <tr><td>Где живёт</td><td>внутри Docker'а</td><td>ваша папка на диске</td></tr>
+    <tr><td>Кому принадлежит</td><td>приложению (БД)</td><td>человеку (код, файлы)</td></tr>
+    <tr><td>Видно в Finder?</td><td class="bad">нет</td><td class="ok">да</td></tr>
+  </table>
+  <p><b>Проверка:</b> удалили контейнер — файлы остались в папке.
+  Они и не были «в контейнере».</p>
+  <p class="note">Логин/пароль по умолчанию: <code>admin / admin</code>.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task05</span>Детектив: 4 сломанных файла</h2>
+  <p><b>Что делаем:</b> чиним чужие compose-файлы. Теперь вы —
+  преподаватель из разминки.</p>
+  <p><b>Метод (тот же алгоритм):</b></p>
+  <div class="flow">
+    <div class="box"><code>compose config</code><br>файл вообще валиден?</div>
+    <div class="arrow">→</div>
+    <div class="box"><code>compose ps</code><br>кто умер</div>
+    <div class="arrow">→</div>
+    <div class="box"><code>compose logs</code><br>почему</div>
+  </div>
+  <table>
+    <tr><th>Файл</th><th>Симптом</th></tr>
+    <tr><td>broken01</td><td>падает ещё до запуска</td></tr>
+    <tr><td>broken02</td><td>контейнер умирает с Exit 1</td></tr>
+    <tr><td>broken03</td><td>второй сервис не стартует: порт</td></tr>
+    <tr><td>broken04</td><td>всё «работает», но связи нет</td></tr>
+  </table>
+  <p class="note">Самая коварная — последняя: зелёные статусы не значат
+  «работает». Проверяйте результат, а не статус.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task06</span>Охота за контейнерами</h2>
+  <p><b>Что делаем:</b> на машине запущено 5 контейнеров — восстанавливаем
+  картину голыми <code>ps</code>, <code>logs</code>, <code>inspect</code>.</p>
+  <p><b>Зачем:</b> в жизни вы придёте на машину, где «что-то крутится»,
+  и документации не будет.</p>
+  <p><b>Что искать:</b> кто умер и его «последние слова» · внешний порт
+  веб-сервера · IP внутри сети · самый тяжёлый образ ·
+  <span class="hl">пароль базы — открытым текстом в inspect</span>.</p>
+  <p><b>Вывод задания:</b> переменная окружения — не секрет:
+  её видит любой с доступом к Docker (и Portainer из task03!).
+  Ответы вписываем в бланк <code>answers.md</code>.</p>
+  <p class="note">После охоты — <code>bash cleanup.sh</code>.</p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task07</span>Свой скрипт в образ</h2>
+  <p><b>Что делаем:</b> упаковываем программу в образ — ответ на
+  «у меня на машине работало».</p>
+  <p><b>Логика:</b></p>
+  <pre>docker build -t advice:1 .
+docker run advice:1                    <span class="c"># код внутри образа</span>
+docker run -e NAME=… advice:1          <span class="c"># env — при старте, образ тот же</span>
+<span class="c"># поменяли код → пересборка (новый слой COPY)</span>
+docker save advice:2 -o advice.tar     <span class="c"># весь образ одним файлом</span></pre>
+  <p><b>Ключевой вопрос:</b> почему смена <code>NAME</code> не требует
+  пересборки, а правка кода — требует?
+  <span class="note">Код зашит в слои образа; env живёт отдельно,
+  подаётся при запуске. Один образ — много окружений.</span></p>
+</section>
+
+<section class="slide">
+  <h2><span class="tag">lab2 / task08</span>Игровой сервер: 2048 и ещё одна</h2>
+  <p><b>Что делаем:</b> поднимаем браузерные игры — 2048, затем
+  Hextris или Floppy Bird. Играем прямо в браузере.</p>
+  <pre>git clone https://github.com/gabrielecirulli/2048.git
+docker run -d -p ПОРТ:80 \
+  -v ~/2048:/usr/share/nginx/html:ro nginx</pre>
+  <p><b>Логика:</b> игра — это просто статика (html/js); nginx
+  отдаёт вашу папку. <code>:ro</code> — контейнер читает, но не меняет.</p>
+  <p><b>Вторая игра рядом:</b> тот же образ, <span class="hl">другой
+  левый порт</span>, другая папка — обе работают одновременно
+  в двух вкладках.</p>
+  <p><b>Ключевые вопросы:</b> почему правка <code>&lt;title&gt;</code>
+  видна без пересборки (bind mount, не COPY) · почему два nginx
+  на порту 80 не конфликтуют (у каждого свой 80 внутри, снаружи —
+  разные порты; разминка demo03).</p>
+</section>
+
+<section class="slide">
+  <h1>Что дальше</h1>
+  <ul>
+    <li>lab1 → «удовлетворительно»</li>
+    <li>+ любые 4 pro → «хорошо» · + все pro → «отлично»</li>
+    <li>pro01 — диета образа того самого Flask-приложения из lab1</li>
+    <li>pro03 — лечим гонку web/db, которую видели в task05</li>
+  </ul>
+  <p class="note">Правило лабораторных: убрал за собой —
+  <code>docker compose down</code>, <code>docker rm -f</code>.</p>
+</section>
+
+<div id="counter"></div>
+<div id="hint">← → — навигация</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let cur = 0;
+  const counter = document.getElementById('counter');
+  function show(i) {
+    cur = Math.max(0, Math.min(i, slides.length - 1));
+    slides.forEach((s, n) => s.classList.toggle('active', n === cur));
+    counter.textContent = (cur + 1) + ' / ' + slides.length;
+    location.hash = cur;
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) show(cur + 1);
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) show(cur - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  document.addEventListener('click', () => show(cur + 1));
+  show(parseInt(location.hash.slice(1)) || 0);
+</script>
+</body>
+</html>

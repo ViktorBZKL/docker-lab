@@ -1,0 +1,8 @@
+services:
+  backand:
+    image: alpine:latest
+    command: sleep infinity
+
+  pinger:
+    image: alpine:latest
+    command: ping backend

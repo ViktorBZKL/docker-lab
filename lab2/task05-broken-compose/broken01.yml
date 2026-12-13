@@ -1,0 +1,5 @@
+services:
+  web:
+    image: nginx:latest
+    port:
+      - "8083:80"
