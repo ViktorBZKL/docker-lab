@@ -7,4 +7,4 @@ services:
   site-two:
     image: nginx:latest
     ports:
-      - "8084:80"
+      - "8086:80"

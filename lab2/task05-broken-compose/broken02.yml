@@ -2,7 +2,7 @@ services:
   db:
     image: mysql:8.0
     environment:
-      MYSQL_ROOT_PASSWROD: secret
+      MYSQL_ROOT_PASSWORD: secret
     volumes:
       - db-data:/var/lib/mysql
 

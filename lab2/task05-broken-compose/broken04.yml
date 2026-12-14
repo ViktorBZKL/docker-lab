@@ -1,5 +1,5 @@
 services:
-  backand:
+  backend:
     image: alpine:latest
     command: sleep infinity
 

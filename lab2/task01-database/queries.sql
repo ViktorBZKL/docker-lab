@@ -11,7 +11,7 @@ INSERT INTO products (name, price) VALUES
   ('хлеб', 40),
   ('молоко', 80),
   ('сыр', 350),
-  ('<ВПИШИТЕ свой товар>', <ВПИШИТЕ цену числом>);
+  ('колбаса', 200);
 
 -- ВПИШИТЕ условие так, чтобы вывелись только товары дешевле 100:
-SELECT name, price FROM products WHERE price <ВПИШИТЕ условие>;
+SELECT name, price FROM products WHERE price < 100;
